@@ -32,7 +32,9 @@ data class FetchedInfo(
     val thumbnailUrl: String?,
     val availableHeights: List<Int>,
     val approxSizeBytes: Long,
-    val platform: PlatformType
+    val platform: PlatformType,
+    val videoSizes: Map<String, Long> = emptyMap(),
+    val audioSizes: Map<String, Long> = emptyMap()
 )
 
 data class SavedFile(

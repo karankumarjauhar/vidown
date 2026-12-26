@@ -189,8 +189,8 @@ class SettingsFragment : Fragment() {
     }
 
     private fun showVideoQualityDialog() {
-        val labels = arrayOf("Best Available", "4K (2160p)", "1080p Full HD", "720p HD", "480p", "360p")
-        val values = arrayOf("best", "2160", "1080", "720", "480", "360")
+        val labels = arrayOf("Best Available", "4K (2160p)", "1080p Full HD", "720p HD", "480p", "360p", "240p", "144p")
+        val values = arrayOf("best", "2160", "1080", "720", "480", "360", "240", "144")
         val checked = values.indexOf(prefs.defaultVideoQuality).coerceAtLeast(3)
         AlertDialog.Builder(requireContext())
             .setTitle("Default Video Quality")

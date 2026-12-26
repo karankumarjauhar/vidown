@@ -15,7 +15,8 @@
 }
 -dontwarn org.apache.commons.**
 
-# Keep jump3r pure-Java MP3 encoder classes
+# Keep native C TAndroidLame JNI wrapper & pure-Java jump3r fallback
+-keep class com.naman14.androidlame.** { *; }
 -keep class de.sciss.jump3r.mp3.** { *; }
 -keep class de.sciss.jump3r.mpg.** { *; }
 -dontwarn javax.sound.**

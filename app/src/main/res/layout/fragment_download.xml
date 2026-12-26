@@ -506,8 +506,32 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="360p" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip240"
+                        style="@style/Widget.Vidown.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="240p" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip144"
+                        style="@style/Widget.Vidown.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="144p" />
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/tvSizeStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="File size nikal rahe hain..."
+                android:textColor="#16424C"
+                android:textSize="10.5sp"
+                android:visibility="gone" />
 
             <!-- Audio Format & Bitrate Chips -->
             <HorizontalScrollView
@@ -527,11 +551,11 @@
                     app:singleSelection="true">
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/chipMp3_320"
+                        android:id="@+id/chipM4a"
                         style="@style/Widget.Vidown.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="MP3 320k" />
+                        android:text="M4A Instant ⚡" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipMp3_192"
@@ -542,20 +566,30 @@
                         android:text="MP3 192k" />
 
                     <com.google.android.material.chip.Chip
+                        android:id="@+id/chipMp3_320"
+                        style="@style/Widget.Vidown.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MP3 320k" />
+
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/chipMp3_128"
                         style="@style/Widget.Vidown.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="MP3 128k" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipM4a"
-                        style="@style/Widget.Vidown.Chip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="M4A Fast" />
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/tvAudioSpeedHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tip: M4A bina convert ke seedha save hota hai (0s wait). MP3 ab fast native C engine se banega."
+                android:textColor="#16424C"
+                android:textSize="10.5sp"
+                android:visibility="gone" />
 
             <!-- Compact Switches Row -->
             <LinearLayout

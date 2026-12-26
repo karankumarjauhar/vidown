@@ -59,14 +59,70 @@ object EngineManager {
             attachCookiesIfPresent(this, prefs)
         }
         val info = YoutubeDL.getInstance().getInfo(request)
-        val heights = info.formats.orEmpty()
+        val formats = info.formats.orEmpty()
+        val durationSec = info.duration.coerceAtLeast(0)
+        val heights = formats
             .mapNotNull { it.height }
             .filter { it >= 144 }
             .distinct()
             .sortedDescending()
 
-        val approxSize = info.formats.orEmpty()
-            .maxOfOrNull { it.fileSize } ?: 0L
+        fun formatBytes(f: com.yausername.youtubedl_android.mapper.VideoFormat): Long {
+            if (f.fileSize > 0L) return f.fileSize
+            if (f.fileSizeApproximate > 0L) return f.fileSizeApproximate
+            val rateKbps = when {
+                f.tbr > 0 -> f.tbr
+                f.abr > 0 -> f.abr
+                else -> 0
+            }
+            return if (rateKbps > 0 && durationSec > 0) {
+                (rateKbps.toLong() * 1000L * durationSec.toLong()) / 8L
+            } else 0L
+        }
+
+        val progressive = formats.filter {
+            val vc = it.vcodec.orEmpty()
+            val ac = it.acodec.orEmpty()
+            vc != "none" && ac != "none" && it.height > 0
+        }
+        val videoOnlyOrAll = if (progressive.isNotEmpty()) progressive else formats.filter { it.height > 0 }
+
+        val videoSizes = mutableMapOf<String, Long>()
+        val bestFmt = videoOnlyOrAll.maxByOrNull { it.height }
+        if (bestFmt != null) {
+            val sz = formatBytes(bestFmt)
+            if (sz > 0L) videoSizes["best"] = sz
+        }
+        for (q in listOf(2160, 1080, 720, 480, 360, 240, 144)) {
+            val candidate = progressive.filter { it.height <= q }.maxByOrNull { it.height }
+                ?: formats.filter { it.height in 1..q && it.vcodec != "none" }.maxByOrNull { it.height }
+            val sz = candidate?.let { formatBytes(it) } ?: 0L
+            if (sz > 0L) {
+                // If video-only fallback, add approximate audio (~128kbps) so estimate stays honest
+                val hasAudio = candidate != null && candidate.acodec.orEmpty() != "none"
+                val finalSize = if (hasAudio || durationSec <= 0) sz
+                else sz + (128_000L * durationSec.toLong()) / 8L
+                videoSizes[q.toString()] = finalSize
+            }
+        }
+
+        val audioSizes = mutableMapOf<String, Long>()
+        val bestM4a = formats
+            .filter { it.ext.equals("m4a", true) || (it.acodec.orEmpty() != "none" && it.vcodec.orEmpty() == "none") }
+            .maxByOrNull { it.abr.coerceAtLeast(it.tbr) }
+        val m4aSize = bestM4a?.let { formatBytes(it) } ?: 0L
+        if (m4aSize > 0L) {
+            audioSizes["m4a"] = m4aSize
+        } else if (durationSec > 0) {
+            audioSizes["m4a"] = (128_000L * durationSec.toLong()) / 8L
+        }
+        if (durationSec > 0) {
+            audioSizes["mp3_320"] = (320_000L * durationSec.toLong()) / 8L
+            audioSizes["mp3_192"] = (192_000L * durationSec.toLong()) / 8L
+            audioSizes["mp3_128"] = (128_000L * durationSec.toLong()) / 8L
+        }
+
+        val approxSize = videoSizes["720"] ?: videoSizes["best"] ?: formats.maxOfOrNull { formatBytes(it) } ?: 0L
 
         return FetchedInfo(
             url = url,
@@ -74,11 +130,13 @@ object EngineManager {
             uploader = info.uploader?.takeIf { it.isNotBlank() }
                 ?: info.extractorKey?.takeIf { it.isNotBlank() }
                 ?: UrlUtils.detectPlatform(url).label,
-            durationSec = info.duration,
+            durationSec = durationSec,
             thumbnailUrl = info.thumbnail,
             availableHeights = heights,
             approxSizeBytes = approxSize,
-            platform = UrlUtils.detectPlatform(url)
+            platform = UrlUtils.detectPlatform(url),
+            videoSizes = videoSizes,
+            audioSizes = audioSizes
         )
     }
 

@@ -42,6 +42,7 @@ class DownloadFragment : Fragment() {
     private lateinit var prefs: PrefsManager
     private var currentMode = MediaMode.VIDEO
     private var fetchedInfo: FetchedInfo? = null
+    private var lastAutoFetchedUrl: String? = null
     private var lastSavedFile: SavedFile? = null
     private var dismissedClipboardUrl: String? = null
 
@@ -85,6 +86,8 @@ class DownloadFragment : Fragment() {
             "1080" -> binding.chip1080.isChecked = true
             "480" -> binding.chip480.isChecked = true
             "360" -> binding.chip360.isChecked = true
+            "240" -> binding.chip240.isChecked = true
+            "144" -> binding.chip144.isChecked = true
             else -> binding.chip720.isChecked = true
         }
         when (prefs.defaultAudioBitrate) {
@@ -108,6 +111,11 @@ class DownloadFragment : Fragment() {
                 updateFormatSectionVisibility(url)
                 if (fetchedInfo?.url != url) {
                     binding.previewCard.visibility = View.GONE
+                    fetchedInfo = null
+                    resetChipLabels()
+                }
+                if (url != null && url != lastAutoFetchedUrl) {
+                    fetchVideoInfo(silent = true)
                 }
             }
         })
@@ -117,6 +125,8 @@ class DownloadFragment : Fragment() {
             binding.previewCard.visibility = View.GONE
             binding.resultCard.visibility = View.GONE
             fetchedInfo = null
+            lastAutoFetchedUrl = null
+            resetChipLabels()
             updateFormatSectionVisibility(null)
         }
 
@@ -130,7 +140,10 @@ class DownloadFragment : Fragment() {
         binding.btnModeVideo.setOnClickListener { setMode(MediaMode.VIDEO) }
         binding.btnModeAudio.setOnClickListener { setMode(MediaMode.AUDIO) }
 
-        binding.btnFetchInfo.setOnClickListener { fetchVideoInfo() }
+        binding.chipGroupVideoQuality.setOnCheckedStateChangeListener { _, _ -> updateDownloadButtonLabel() }
+        binding.chipGroupAudioQuality.setOnCheckedStateChangeListener { _, _ -> updateDownloadButtonLabel() }
+
+        binding.btnFetchInfo.setOnClickListener { fetchVideoInfo(silent = false) }
         binding.btnStartDownload.setOnClickListener { startDownload() }
         binding.btnCancelDownload.setOnClickListener {
             DownloadService.cancel(requireContext())
@@ -175,7 +188,8 @@ class DownloadFragment : Fragment() {
             binding.btnModeAudio.setTextColor(0xFF475569.toInt())
             binding.scrollVideoQualities.visibility = View.VISIBLE
             binding.scrollAudioQualities.visibility = View.GONE
-            binding.btnStartDownload.text = getString(R.string.download_video)
+            binding.tvAudioSpeedHint.visibility = View.GONE
+            updateDownloadButtonLabel()
         } else {
             binding.btnModeAudio.setBackgroundResource(R.drawable.bg_white_pill)
             binding.btnModeAudio.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
@@ -183,7 +197,8 @@ class DownloadFragment : Fragment() {
             binding.btnModeVideo.setTextColor(0xFF475569.toInt())
             binding.scrollVideoQualities.visibility = View.GONE
             binding.scrollAudioQualities.visibility = View.VISIBLE
-            binding.btnStartDownload.text = getString(R.string.download_mp3)
+            binding.tvAudioSpeedHint.visibility = View.VISIBLE
+            updateDownloadButtonLabel()
         }
     }
 
@@ -245,28 +260,113 @@ class DownloadFragment : Fragment() {
         }
     }
 
-    private fun fetchVideoInfo() {
+    private fun fetchVideoInfo(silent: Boolean) {
         val url = UrlUtils.extractUrl(binding.etUrl.text?.toString())
         if (url == null) {
-            toast("Pehle sahi video link paste karein")
+            if (!silent) toast("Pehle sahi video link paste karein")
             return
         }
+        lastAutoFetchedUrl = url
         binding.btnFetchInfo.isEnabled = false
         binding.btnFetchInfo.text = "..."
+        binding.tvSizeStatus.visibility = View.VISIBLE
+        binding.tvSizeStatus.text = "Har format ka file size calculate ho raha hai..."
+
         viewLifecycleOwner.lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching { EngineManager.fetchInfo(requireContext(), url, prefs) }
             }
             if (_binding == null) return@launch
+            val currentUrl = UrlUtils.extractUrl(binding.etUrl.text?.toString())
+            if (currentUrl != url) return@launch
+
             binding.btnFetchInfo.isEnabled = true
             binding.btnFetchInfo.text = getString(R.string.fetch_info)
             res.onSuccess { info ->
                 fetchedInfo = info
+                binding.tvSizeStatus.visibility = View.GONE
+                applySizesToChips(info)
                 showPreview(info)
+                updateDownloadButtonLabel()
             }.onFailure { err ->
-                toast("Info nahi mili: ${err.message?.take(90) ?: "error"}")
+                binding.tvSizeStatus.visibility = View.GONE
+                if (!silent) {
+                    toast("Info nahi mili: ${err.message?.take(90) ?: "error"}")
+                }
             }
         }
+    }
+
+    private fun resetChipLabels() {
+        binding.chipBest.text = "Best"
+        binding.chip2160.text = "4K"
+        binding.chip1080.text = "1080p"
+        binding.chip720.text = "720p"
+        binding.chip480.text = "480p"
+        binding.chip360.text = "360p"
+        binding.chip240.text = "240p"
+        binding.chip144.text = "144p"
+        binding.chipM4a.text = "M4A Instant ⚡"
+        binding.chipMp3192.text = "MP3 192k"
+        binding.chipMp3320.text = "MP3 320k"
+        binding.chipMp3128.text = "MP3 128k"
+        binding.tvSizeStatus.visibility = View.GONE
+        updateDownloadButtonLabel()
+    }
+
+    private fun applySizesToChips(info: FetchedInfo) {
+        fun chipLabel(base: String, bytes: Long?): String {
+            val sz = if (bytes != null && bytes > 0L) UrlUtils.formatSize(bytes) else ""
+            return if (sz.isNotEmpty()) "$base • $sz" else base
+        }
+        val vs = info.videoSizes
+        val aus = info.audioSizes
+        binding.chipBest.text = chipLabel("Best", vs["best"])
+        binding.chip2160.text = chipLabel("4K", vs["2160"])
+        binding.chip1080.text = chipLabel("1080p", vs["1080"])
+        binding.chip720.text = chipLabel("720p", vs["720"])
+        binding.chip480.text = chipLabel("480p", vs["480"])
+        binding.chip360.text = chipLabel("360p", vs["360"])
+        binding.chip240.text = chipLabel("240p", vs["240"])
+        binding.chip144.text = chipLabel("144p", vs["144"])
+
+        binding.chipM4a.text = chipLabel("M4A Instant ⚡", aus["m4a"])
+        binding.chipMp3192.text = chipLabel("MP3 192k", aus["mp3_192"])
+        binding.chipMp3320.text = chipLabel("MP3 320k", aus["mp3_320"])
+        binding.chipMp3128.text = chipLabel("MP3 128k", aus["mp3_128"])
+    }
+
+    private fun updateDownloadButtonLabel() {
+        val info = fetchedInfo
+        if (currentMode == MediaMode.VIDEO) {
+            val qKey = selectedVideoQuality()
+            val sz = info?.videoSizes?.get(qKey)?.let { UrlUtils.formatSize(it) }.orEmpty()
+            binding.btnStartDownload.text = if (sz.isNotEmpty()) "Download Video (~$sz)" else getString(R.string.download_video)
+        } else {
+            val (fmt, br) = selectedAudioOption()
+            val aKey = if (fmt == AudioFormat.M4A) "m4a" else "mp3_$br"
+            val sz = info?.audioSizes?.get(aKey)?.let { UrlUtils.formatSize(it) }.orEmpty()
+            val label = if (fmt == AudioFormat.M4A) "Download M4A" else "Download MP3"
+            binding.btnStartDownload.text = if (sz.isNotEmpty()) "$label (~$sz)" else label
+        }
+    }
+
+    private fun selectedVideoQuality(): String = when (binding.chipGroupVideoQuality.checkedChipId) {
+        R.id.chipBest -> "best"
+        R.id.chip2160 -> "2160"
+        R.id.chip1080 -> "1080"
+        R.id.chip480 -> "480"
+        R.id.chip360 -> "360"
+        R.id.chip240 -> "240"
+        R.id.chip144 -> "144"
+        else -> "720"
+    }
+
+    private fun selectedAudioOption(): Pair<AudioFormat, String> = when (binding.chipGroupAudioQuality.checkedChipId) {
+        R.id.chipMp3_320 -> AudioFormat.MP3 to "320"
+        R.id.chipMp3_128 -> AudioFormat.MP3 to "128"
+        R.id.chipM4a -> AudioFormat.M4A to "192"
+        else -> AudioFormat.MP3 to "192"
     }
 
     private fun showPreview(info: FetchedInfo) {
@@ -280,7 +380,7 @@ class DownloadFragment : Fragment() {
             if (sizeStr.isNotEmpty()) append(" • ~$sizeStr")
         }
         val heightsText = if (info.availableHeights.isNotEmpty()) {
-            "Available: " + info.availableHeights.take(4).joinToString(" • ") { "${it}p" }
+            "Available: " + info.availableHeights.take(5).joinToString(" • ") { "${it}p" }
         } else {
             info.platform.label
         }
@@ -311,21 +411,8 @@ class DownloadFragment : Fragment() {
             return
         }
 
-        val videoQ = when (binding.chipGroupVideoQuality.checkedChipId) {
-            R.id.chipBest -> "best"
-            R.id.chip2160 -> "2160"
-            R.id.chip1080 -> "1080"
-            R.id.chip480 -> "480"
-            R.id.chip360 -> "360"
-            else -> "720"
-        }
-
-        val (audioFmt, audioBitrate) = when (binding.chipGroupAudioQuality.checkedChipId) {
-            R.id.chipMp3_320 -> AudioFormat.MP3 to "320"
-            R.id.chipMp3_128 -> AudioFormat.MP3 to "128"
-            R.id.chipM4a -> AudioFormat.M4A to "192"
-            else -> AudioFormat.MP3 to "192"
-        }
+        val videoQ = selectedVideoQuality()
+        val (audioFmt, audioBitrate) = selectedAudioOption()
 
         binding.resultCard.visibility = View.GONE
         val title = fetchedInfo?.takeIf { it.url == url }?.title ?: UrlUtils.detectPlatform(url).label

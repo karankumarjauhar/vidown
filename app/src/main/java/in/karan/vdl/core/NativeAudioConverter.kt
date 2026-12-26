@@ -4,6 +4,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.naman14.androidlame.AndroidLame
+import com.naman14.androidlame.LameBuilder
 import de.sciss.jump3r.mp3.BitStream
 import de.sciss.jump3r.mp3.GainAnalysis
 import de.sciss.jump3r.mp3.ID3Tag
@@ -43,7 +45,6 @@ object NativeAudioConverter {
             if (tryRemuxToM4a(inputFile, outputFile, cancelFlag, onProgress)) {
                 return
             }
-            // Fallback to MP3 if source audio track is not AAC (e.g. Opus/WebM)
         }
         decodeAndEncodeMp3(
             inputFile = inputFile,
@@ -126,8 +127,9 @@ object NativeAudioConverter {
     ) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
-        var lame: Lame? = null
-        var gfp: de.sciss.jump3r.mp3.LameGlobalFlags? = null
+        var nativeLame: AndroidLame? = null
+        var javaLame: Lame? = null
+        var javaGfp: de.sciss.jump3r.mp3.LameGlobalFlags? = null
         var outStream: BufferedOutputStream? = null
 
         try {
@@ -158,11 +160,13 @@ object NativeAudioConverter {
             var inputDone = false
             var outputDone = false
             var encoderReady = false
+            var useNative = false
             var lastPct = -1
 
+            var interleavedBuf = ShortArray(16384)
             var leftBuf = IntArray(8192)
             var rightBuf = IntArray(8192)
-            var mp3Buf = ByteArray(16384)
+            var mp3Buf = ByteArray(24576)
 
             outStream = BufferedOutputStream(FileOutputStream(outputFile), 64 * 1024)
 
@@ -170,13 +174,41 @@ object NativeAudioConverter {
                 if (encoderReady) return
                 sampleRate = sr.coerceIn(8000, 48000)
                 channels = if (ch >= 2) 2 else 1
-                val pair = createLame(sampleRate, channels, bitrateKbps, title)
-                lame = pair.first
-                gfp = pair.second
+
+                // Primary: ultra-fast native C libmp3lame (~15x faster than pure Java)
+                nativeLame = try {
+                    LameBuilder()
+                        .setInSampleRate(sampleRate)
+                        .setOutSampleRate(sampleRate)
+                        .setOutChannels(channels)
+                        .setOutBitrate(bitrateKbps)
+                        .setQuality(5)
+                        .setMode(if (channels == 1) LameBuilder.Mode.MONO else LameBuilder.Mode.JSTEREO)
+                        .setVbrMode(LameBuilder.VbrMode.VBR_OFF)
+                        .apply {
+                            if (!title.isNullOrBlank()) {
+                                setId3tagTitle(title)
+                                setId3tagArtist("vidown")
+                            }
+                        }
+                        .build()
+                } catch (_: Throwable) {
+                    null
+                }
+
+                if (nativeLame != null) {
+                    useNative = true
+                } else {
+                    // Fallback: pure-Java LAME (fast quality=7) for devices where legacy .so can't load
+                    val pair = createJavaLame(sampleRate, channels, bitrateKbps, title)
+                    javaLame = pair.first
+                    javaGfp = pair.second
+                    useNative = false
+                }
                 encoderReady = true
             }
 
-            onProgress("MP3 convert shuru ho raha hai...", 0)
+            onProgress("MP3 ban raha hai...", 0)
 
             while (!outputDone) {
                 if (cancelFlag.get()) throw InterruptedException("Canceled")
@@ -222,22 +254,33 @@ object NativeAudioConverter {
                             val shortCount = bufferInfo.size / 2
                             val frames = shortCount / channels
                             if (frames > 0) {
-                                if (leftBuf.size < frames) {
-                                    leftBuf = IntArray(frames)
-                                    rightBuf = IntArray(frames)
-                                }
                                 val neededMp3 = (1.25 * frames + 7200).toInt()
                                 if (mp3Buf.size < neededMp3) mp3Buf = ByteArray(neededMp3)
 
-                                for (i in 0 until frames) {
-                                    val l = outBuf.short.toInt() shl 16
-                                    leftBuf[i] = l
-                                    rightBuf[i] = if (channels >= 2) (outBuf.short.toInt() shl 16) else l
+                                val encoded = if (useNative) {
+                                    if (interleavedBuf.size < shortCount) {
+                                        interleavedBuf = ShortArray(shortCount)
+                                    }
+                                    outBuf.asShortBuffer().get(interleavedBuf, 0, shortCount)
+                                    if (channels == 1) {
+                                        nativeLame!!.encode(interleavedBuf, interleavedBuf, frames, mp3Buf)
+                                    } else {
+                                        nativeLame!!.encodeBufferInterLeaved(interleavedBuf, frames, mp3Buf)
+                                    }
+                                } else {
+                                    if (leftBuf.size < frames) {
+                                        leftBuf = IntArray(frames)
+                                        rightBuf = IntArray(frames)
+                                    }
+                                    for (i in 0 until frames) {
+                                        val l = outBuf.short.toInt() shl 16
+                                        leftBuf[i] = l
+                                        rightBuf[i] = if (channels >= 2) (outBuf.short.toInt() shl 16) else l
+                                    }
+                                    javaLame!!.lame_encode_buffer_int(
+                                        javaGfp, leftBuf, rightBuf, frames, mp3Buf, 0, mp3Buf.size
+                                    )
                                 }
-
-                                val encoded = lame!!.lame_encode_buffer_int(
-                                    gfp, leftBuf, rightBuf, frames, mp3Buf, 0, mp3Buf.size
-                                )
                                 if (encoded > 0) {
                                     outStream.write(mp3Buf, 0, encoded)
                                 }
@@ -247,7 +290,10 @@ object NativeAudioConverter {
                                 val pct = ((bufferInfo.presentationTimeUs * 100L) / durationUs).toInt().coerceIn(0, 99)
                                 if (pct != lastPct) {
                                     lastPct = pct
-                                    onProgress("MP3 convert: $pct%", pct)
+                                    onProgress(
+                                        if (useNative) "Fast MP3: $pct%" else "MP3 convert: $pct%",
+                                        pct
+                                    )
                                 }
                             }
                         }
@@ -257,7 +303,11 @@ object NativeAudioConverter {
             }
 
             if (encoderReady) {
-                val flushed = lame!!.lame_encode_flush(gfp, mp3Buf, 0, mp3Buf.size)
+                val flushed = if (useNative) {
+                    nativeLame!!.flush(mp3Buf)
+                } else {
+                    javaLame!!.lame_encode_flush(javaGfp, mp3Buf, 0, mp3Buf.size)
+                }
                 if (flushed > 0) outStream.write(mp3Buf, 0, flushed)
             }
             outStream.flush()
@@ -267,14 +317,17 @@ object NativeAudioConverter {
             throw t
         } finally {
             runCatching { outStream?.close() }
-            if (lame != null && gfp != null) runCatching { lame.lame_close(gfp) }
+            nativeLame?.let { runCatching { it.close() } }
+            val jl = javaLame
+            val jg = javaGfp
+            if (jl != null && jg != null) runCatching { jl.lame_close(jg) }
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { extractor.release() }
         }
     }
 
-    private fun createLame(
+    private fun createJavaLame(
         sampleRate: Int,
         channels: Int,
         bitrateKbps: Int,
@@ -312,7 +365,7 @@ object NativeAudioConverter {
         gfp.in_samplerate = sampleRate
         gfp.out_samplerate = sampleRate
         gfp.brate = bitrateKbps
-        gfp.quality = 5 // fast good quality for mobile CPU
+        gfp.quality = 7 // fast mode for fallback pure-Java encoding
         gfp.VBR = VbrMode.vbr_off
         gfp.mode = if (channels == 1) MPEGMode.MONO else MPEGMode.JOINT_STEREO
 
