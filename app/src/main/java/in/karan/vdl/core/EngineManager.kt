@@ -171,13 +171,14 @@ object EngineManager {
                 addOption("--restrict-filenames")
                 addOption("--retries", "3")
                 addOption("--fragment-retries", "3")
+                addOption("--concurrent-fragments", "4")
                 addOption("--socket-timeout", "25")
                 addOption("-o", "${workDir.absolutePath}/%(title).70B [%(id)s].%(ext)s")
                 attachCookiesIfPresent(this, prefs)
 
                 if (isAudio) {
-                    // Direct audio stream (no FFmpeg needed) — converted natively to MP3 right after
-                    addOption("-f", "ba[ext=m4a]/ba[acodec!=none]/b[ext=mp4]/b")
+                    // Prefer audio-only (0 video bytes); if unavailable, pick WORST/lowest-quality video so download + MP3 convert is fast!
+                    addOption("-f", "ba[ext=m4a]/ba[acodec!=none]/w[ext=mp4]/w/b")
                 } else {
                     // Progressive MP4 (no FFmpeg merge needed)
                     if (videoQuality == "best") {
@@ -207,7 +208,7 @@ object EngineManager {
                     addOption("--no-mtime")
                     addOption("--restrict-filenames")
                     addOption("--extractor-args", "youtube:player_client=android,tv_embedded,web")
-                    addOption("-f", if (isAudio) "ba/b[ext=mp4]/18/b" else "b[ext=mp4]/18/b")
+                    addOption("-f", if (isAudio) "ba/w[ext=mp4]/w/18/b" else "b[ext=mp4]/18/b")
                     addOption("-o", "${workDir.absolutePath}/%(title).70B [%(id)s].%(ext)s")
                     attachCookiesIfPresent(this, prefs)
                 }
