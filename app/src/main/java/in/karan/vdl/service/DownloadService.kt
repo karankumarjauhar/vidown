@@ -136,11 +136,20 @@ class DownloadService : Service() {
                             etaText = ""
                         )
                     } catch (e: Throwable) {
-                        val raw = e.message ?: "Unknown error"
+                        val rootCause = generateSequence(e) { it.cause }.lastOrNull() ?: e
+                        val raw = buildString {
+                            append(e.javaClass.simpleName)
+                            if (!e.message.isNullOrBlank()) append(": ").append(e.message)
+                            if (rootCause !== e) {
+                                append(" (").append(rootCause.javaClass.simpleName)
+                                if (!rootCause.message.isNullOrBlank()) append(": ").append(rootCause.message)
+                                append(")")
+                            }
+                        }
                         _jobState.value = _jobState.value.copy(
                             status = JobStatus.ERROR,
                             phaseText = "Download nahi hua",
-                            errorMessage = raw.take(320),
+                            errorMessage = raw.take(360),
                             errorHint = UrlUtils.friendlyErrorHint(raw, url),
                             speedText = "",
                             etaText = ""

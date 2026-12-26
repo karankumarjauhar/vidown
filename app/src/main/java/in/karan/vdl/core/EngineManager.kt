@@ -137,16 +137,19 @@ object EngineManager {
             } catch (firstError: Throwable) {
                 val msg = firstError.message.orEmpty().lowercase(Locale.ROOT)
                 val shouldRetrySimple = msg.contains("requested format is not available") ||
-                    msg.contains("no video formats")
+                    msg.contains("no video formats") ||
+                    msg.contains("player response") ||
+                    msg.contains("sign in to confirm")
                 if (!shouldRetrySimple) throw firstError
 
                 workDir.listFiles()?.forEach { it.deleteRecursively() }
-                onProgress("Fallback quality try kar rahe hain...", -1, "", "")
+                onProgress("Fallback mode try kar rahe hain...", -1, "", "")
                 val fallbackRequest = YoutubeDLRequest(url).apply {
                     if (allowPlaylist) addOption("--yes-playlist") else addOption("--no-playlist")
                     addOption("--no-mtime")
                     addOption("--restrict-filenames")
-                    addOption("-f", "b[ext=mp4]/18/b")
+                    addOption("--extractor-args", "youtube:player_client=android,tv_embedded,web")
+                    addOption("-f", if (isAudio) "ba/b[ext=mp4]/18/b" else "b[ext=mp4]/18/b")
                     addOption("-o", "${workDir.absolutePath}/%(title).70B [%(id)s].%(ext)s")
                     attachCookiesIfPresent(this, prefs)
                 }

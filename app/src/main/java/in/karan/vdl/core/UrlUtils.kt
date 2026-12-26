@@ -109,8 +109,10 @@ object UrlUtils {
                 "Ye link supported nahi lag raha. Sahi video post/reel link copy karke paste karein."
             err.contains("http error 403") || err.contains("http error 429") ->
                 "Site ne request block ki hai (403/429). Settings se yt-dlp update karein aur dubara try karein."
+            err.contains("is live") || err.contains("live event") || err.contains("live stream") ->
+                "Ye video abhi live chal raha hai. Live khatam hone ke baad download karein."
             err.contains("ffmpeg") ->
-                "Audio/Video convert karne me problem aayi. Format change karke ya yt-dlp update karke try karein."
+                "Audio/Video convert karne me problem aayi. Format change karke (M4A Fast) ya retry karke dekhein."
             else ->
                 "Agar link sahi hai to Settings se 'Update yt-dlp Engine' karke dubara try karein."
         }
