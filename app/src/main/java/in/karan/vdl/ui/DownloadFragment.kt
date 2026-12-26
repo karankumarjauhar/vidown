@@ -13,8 +13,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import android.graphics.BitmapFactory
 import androidx.lifecycle.repeatOnLifecycle
-import coil.load
+import java.net.URL
 import `in`.karan.vdl.R
 import `in`.karan.vdl.core.EngineManager
 import `in`.karan.vdl.core.MediaStoreHelper
@@ -285,10 +286,16 @@ class DownloadFragment : Fragment() {
         }
         binding.tvPreviewQualities.text = heightsText
         if (!info.thumbnailUrl.isNullOrBlank()) {
-            binding.ivPreviewThumb.load(info.thumbnailUrl) {
-                crossfade(true)
-                placeholder(R.drawable.bg_stat_pill)
-                error(R.drawable.bg_stat_pill)
+            val thumbUrl = info.thumbnailUrl
+            viewLifecycleOwner.lifecycleScope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    runCatching {
+                        URL(thumbUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                }
+                if (_binding != null && bmp != null) {
+                    binding.ivPreviewThumb.setImageBitmap(bmp)
+                }
             }
         }
     }

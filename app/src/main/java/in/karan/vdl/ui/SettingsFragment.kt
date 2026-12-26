@@ -135,7 +135,7 @@ class SettingsFragment : Fragment() {
                 .setMessage(
                     "Fast Video & MP3 Downloader + Offline Local Video to MP3 Converter.\n\n" +
                         "• Supports YouTube, Shorts, Instagram Reels, Facebook, X/Twitter, Reddit & more\n" +
-                        "• Powered by yt-dlp & FFmpeg 7.1\n" +
+                        "• Powered by yt-dlp & Native MP3 Encoder (Lite)\n" +
                         "• Saves directly to Downloads/VideoDownloader"
                 )
                 .setPositiveButton("OK", null)

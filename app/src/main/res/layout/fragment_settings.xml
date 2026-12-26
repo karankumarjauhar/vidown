@@ -85,7 +85,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
-                            android:text="FFmpeg 7.1 MP3 Converter"
+                            android:text="Native MP3 Encoder (Lite)"
                             android:textColor="@color/text_primary"
                             android:textSize="12.5sp" />
                     </LinearLayout>

@@ -4,11 +4,14 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import androidx.appcompat.app.AppCompatDelegate
 
 class VideoDownloaderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Always render the bright pastel sky-mint UI regardless of device dark mode
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         createNotificationChannels()
     }
 

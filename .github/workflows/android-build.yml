@@ -29,11 +29,13 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Lite Release APK (R8 shrunk, <20 MB)
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Prepare vidown.apk
-        run: cp app/build/outputs/apk/debug/vidown-debug.apk vidown.apk
+      - name: Prepare vidown.apk & check size
+        run: |
+          cp app/build/outputs/apk/release/vidown-release.apk vidown.apk
+          ls -lh vidown.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

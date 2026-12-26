@@ -2,23 +2,21 @@ package `in`.karan.vdl.core
 
 import android.content.Context
 import android.net.Uri
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import `in`.karan.vdl.model.AudioFormat
 import `in`.karan.vdl.model.FetchedInfo
 import `in`.karan.vdl.model.MediaMode
 import `in`.karan.vdl.model.SavedFile
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 object EngineManager {
 
     private var initialized = false
-    private val activeFfmpegProcess = AtomicReference<Process?>(null)
+    private val activeCancelFlag = AtomicBoolean(false)
     private val activeProcessId = AtomicReference<String?>(null)
 
     @Synchronized
@@ -26,7 +24,6 @@ object EngineManager {
         if (initialized) return
         val app = context.applicationContext
         YoutubeDL.getInstance().init(app)
-        FFmpeg.getInstance().init(app)
         initialized = true
     }
 
@@ -105,6 +102,7 @@ object EngineManager {
         val workDir = File(app.cacheDir, "dl_work_${System.currentTimeMillis()}").apply {
             mkdirs()
         }
+        activeCancelFlag.set(false)
         activeProcessId.set(processId)
 
         try {
@@ -120,29 +118,14 @@ object EngineManager {
                 attachCookiesIfPresent(this, prefs)
 
                 if (isAudio) {
-                    addOption("-f", "ba/b")
-                    addOption("-x")
-                    addOption("--audio-format", audioFormat.ext)
-                    if (audioFormat == AudioFormat.MP3) {
-                        addOption("--audio-quality", "${audioBitrate}K")
-                    }
-                    if (embedMeta) {
-                        addOption("--add-metadata")
-                        if (audioFormat == AudioFormat.MP3) {
-                            addOption("--embed-thumbnail")
-                            addOption("--convert-thumbnails", "jpg")
-                        }
-                    }
+                    // Direct audio stream (no FFmpeg needed) — converted natively to MP3 right after
+                    addOption("-f", "ba[ext=m4a]/ba[acodec!=none]/b[ext=mp4]/b")
                 } else {
+                    // Progressive MP4 (no FFmpeg merge needed)
                     if (videoQuality == "best") {
-                        addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                        addOption("-f", "b[ext=mp4]/b")
                     } else {
-                        addOption("-f", "bv*[height<=$videoQuality]+ba/b[height<=$videoQuality]/bv*+ba/b")
-                        addOption("-S", "res:$videoQuality,vcodec:h264,acodec:aac")
-                    }
-                    addOption("--merge-output-format", "mp4")
-                    if (embedMeta) {
-                        addOption("--add-metadata")
+                        addOption("-f", "b[ext=mp4][height<=$videoQuality]/b[height<=$videoQuality]/18/b")
                     }
                 }
             }
@@ -153,11 +136,8 @@ object EngineManager {
                 throw c
             } catch (firstError: Throwable) {
                 val msg = firstError.message.orEmpty().lowercase(Locale.ROOT)
-                val shouldRetrySimple = !isAudio && (
-                    msg.contains("requested format is not available") ||
-                        msg.contains("no video formats") ||
-                        msg.contains("merge")
-                    )
+                val shouldRetrySimple = msg.contains("requested format is not available") ||
+                    msg.contains("no video formats")
                 if (!shouldRetrySimple) throw firstError
 
                 workDir.listFiles()?.forEach { it.deleteRecursively() }
@@ -178,24 +158,57 @@ object EngineManager {
                     it.isFile && it.length() > 0L &&
                         !it.name.endsWith(".part") &&
                         !it.name.endsWith(".ytdl") &&
-                        !it.name.endsWith(".webp") &&
-                        !it.name.endsWith(".jpg") &&
-                        !it.name.endsWith(".png") &&
                         !it.name.endsWith(".temp")
                 }
                 .orEmpty()
 
             check(outputFiles.isNotEmpty()) { "Koi download file nahi mili" }
 
-            onProgress("File save ho rahi hai...", 98, "", "")
-            val savedList = outputFiles.map { file ->
-                val audioExt = file.extension.lowercase(Locale.ROOT) in setOf("mp3", "m4a", "aac", "opus", "ogg")
-                MediaStoreHelper.saveToPublicStorage(
-                    context = app,
-                    source = file,
-                    isAudio = isAudio || audioExt,
-                    prefs = prefs
-                )
+            val savedList = mutableListOf<SavedFile>()
+            val bitrateInt = audioBitrate.toIntOrNull() ?: 192
+
+            for (file in outputFiles) {
+                if (activeCancelFlag.get()) throw YoutubeDL.CanceledException()
+                val ext = file.extension.lowercase(Locale.ROOT)
+                if (isAudio) {
+                    val needsConvert = (audioFormat == AudioFormat.MP3 && ext != "mp3") ||
+                        (audioFormat == AudioFormat.M4A && ext != "m4a")
+                    val finalFile = if (needsConvert) {
+                        val target = File(workDir, "${file.nameWithoutExtension}.${audioFormat.ext}")
+                        try {
+                            NativeAudioConverter.convertFileToAudio(
+                                inputFile = file,
+                                outputFile = target,
+                                audioFormat = audioFormat,
+                                bitrateKbps = bitrateInt,
+                                title = if (embedMeta) file.nameWithoutExtension else null,
+                                cancelFlag = activeCancelFlag
+                            ) { phase, pct ->
+                                onProgress(phase, pct, "Native", "")
+                            }
+                            target
+                        } catch (_: InterruptedException) {
+                            throw YoutubeDL.CanceledException()
+                        }
+                    } else {
+                        file
+                    }
+                    onProgress("File save ho rahi hai...", 98, "", "")
+                    savedList += MediaStoreHelper.saveToPublicStorage(
+                        context = app,
+                        source = finalFile,
+                        isAudio = true,
+                        prefs = prefs
+                    )
+                } else {
+                    onProgress("File save ho rahi hai...", 98, "", "")
+                    savedList += MediaStoreHelper.saveToPublicStorage(
+                        context = app,
+                        source = file,
+                        isAudio = false,
+                        prefs = prefs
+                    )
+                }
             }
             return savedList
         } finally {
@@ -216,15 +229,10 @@ object EngineManager {
             val eta = if (etaInSeconds > 0) UrlUtils.formatEta(etaInSeconds)
             else UrlUtils.parseEtaString(line)
 
-            val lowerLine = line.lowercase(Locale.ROOT)
             val phase = when {
-                lowerLine.contains("[extractaudio]") -> "MP3 me convert ho raha hai..."
-                lowerLine.contains("[merger]") -> "Video & Audio merge ho raha hai..."
-                lowerLine.contains("[embedthumbnail]") -> "Cover art add ho raha hai..."
-                lowerLine.contains("[metadata]") -> "Metadata save ho raha hai..."
                 progress >= 0f && progress < 100f ->
                     if (isAudio) "Audio download: ${progress.toInt()}%" else "Video download: ${progress.toInt()}%"
-                progress >= 100f -> if (isAudio) "MP3 convert ho raha hai..." else "Finalize ho raha hai..."
+                progress >= 100f -> if (isAudio) "Audio convert ho raha hai..." else "Finalize ho raha hai..."
                 else -> "Processing..."
             }
             val pct = if (progress in 0f..100f) progress.toInt() else -1
@@ -242,87 +250,33 @@ object EngineManager {
         onProgress: (phase: String, percent: Int, speed: String, eta: String) -> Unit
     ): SavedFile {
         val app = context.applicationContext
-        onProgress("FFmpeg ready ho raha hai...", -1, "", "")
-        ensureInitialized(app)
-
         val workDir = File(app.cacheDir, "conv_${System.currentTimeMillis()}").apply { mkdirs() }
+        activeCancelFlag.set(false)
+
         try {
             val origName = MediaStoreHelper.getDisplayName(app, sourceUri)
             val origExt = origName.substringAfterLast('.', "mp4").ifBlank { "mp4" }
-            val durationMs = MediaStoreHelper.getDurationMs(app, sourceUri)
-
             onProgress("File read ho rahi hai...", -1, "", "")
             val inputFile = MediaStoreHelper.copyUriToTempFile(app, sourceUri, workDir, "input.$origExt")
             val safeName = UrlUtils.sanitizeFilename(
                 outputBaseName.ifBlank { origName.substringBeforeLast('.') }
             )
             val outputFile = File(workDir, "$safeName.${audioFormat.ext}")
+            val bitrateInt = bitrateKbps.toIntOrNull() ?: 192
 
-            val nativeDir = File(app.applicationInfo.nativeLibraryDir)
-            val ffmpegBin = File(nativeDir, "libffmpeg.so")
-            check(ffmpegBin.exists()) { "FFmpeg binary nahi mili" }
-
-            val baseDir = File(app.noBackupFilesDir, YoutubeDL.baseName)
-            val packagesDir = File(baseDir, "packages")
-            val ldPath = listOf(
-                File(packagesDir, "ffmpeg/usr/lib").absolutePath,
-                File(packagesDir, "python/usr/lib").absolutePath,
-                nativeDir.absolutePath
-            ).joinToString(":")
-
-            val cmd = mutableListOf(
-                ffmpegBin.absolutePath,
-                "-y",
-                "-i", inputFile.absolutePath,
-                "-vn"
-            )
-            if (audioFormat == AudioFormat.MP3) {
-                cmd += listOf("-codec:a", "libmp3lame", "-b:a", "${bitrateKbps}k", "-ar", "44100")
-            } else {
-                cmd += listOf("-codec:a", "aac", "-b:a", "${bitrateKbps}k")
-            }
-            cmd += outputFile.absolutePath
-
-            onProgress("${audioFormat.label} me convert ho raha hai...", if (durationMs > 0) 0 else -1, "", "")
-
-            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
-            pb.environment()["LD_LIBRARY_PATH"] = ldPath
-            pb.environment()["TMPDIR"] = app.cacheDir.absolutePath
-
-            val process = pb.start()
-            activeFfmpegProcess.set(process)
-
-            val timeRegex = Regex("""time=(\d+):(\d+):(\d+(?:\.\d+)?)""")
-            val speedRegex = Regex("""speed=\s*([0-9.]+x)""")
-            val tailLog = StringBuilder()
-
-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val text = line ?: continue
-                    if (tailLog.length > 2000) tailLog.delete(0, 800)
-                    tailLog.append(text).append('\n')
-
-                    val tm = timeRegex.find(text)
-                    val spd = speedRegex.find(text)?.groupValues?.getOrNull(1) ?: ""
-                    if (tm != null && durationMs > 0L) {
-                        val h = tm.groupValues[1].toDoubleOrNull() ?: 0.0
-                        val m = tm.groupValues[2].toDoubleOrNull() ?: 0.0
-                        val s = tm.groupValues[3].toDoubleOrNull() ?: 0.0
-                        val currentMs = ((h * 3600 + m * 60 + s) * 1000).toLong()
-                        val pct = ((currentMs * 100L) / durationMs).toInt().coerceIn(0, 99)
-                        onProgress("${audioFormat.label} convert: $pct%", pct, spd, "")
-                    }
+            try {
+                NativeAudioConverter.convertFileToAudio(
+                    inputFile = inputFile,
+                    outputFile = outputFile,
+                    audioFormat = audioFormat,
+                    bitrateKbps = bitrateInt,
+                    title = safeName,
+                    cancelFlag = activeCancelFlag
+                ) { phase, pct ->
+                    onProgress(phase, pct, "Native", "")
                 }
-            }
-
-            val exitCode = process.waitFor()
-            val wasCanceled = activeFfmpegProcess.getAndSet(null) == null
-            if (wasCanceled) {
+            } catch (_: InterruptedException) {
                 throw YoutubeDL.CanceledException()
-            }
-            check(exitCode == 0 && outputFile.exists() && outputFile.length() > 0L) {
-                "Convert fail hua (code $exitCode): ${tailLog.toString().takeLast(200)}"
             }
 
             onProgress("File save ho rahi hai...", 99, "", "")
@@ -334,17 +288,14 @@ object EngineManager {
                 customBaseName = safeName
             )
         } finally {
-            activeFfmpegProcess.set(null)
             workDir.deleteRecursively()
         }
     }
 
     fun cancelActive() {
+        activeCancelFlag.set(true)
         activeProcessId.getAndSet(null)?.let { id ->
             runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
-        }
-        activeFfmpegProcess.getAndSet(null)?.let { proc ->
-            runCatching { proc.destroyForcibly() }
         }
     }
 
