@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme palette (obsidian slate + crisp teal/emerald) -->
+    <color name="bg_screen">#0B0F17</color>
+    <color name="bg_surface">#141B27</color>
+    <color name="bg_surface_alt">#1C2535</color>
+    <color name="stroke_subtle">#263144</color>
+
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#CBD5E1</color>
+    <color name="text_muted">#8A99B0</color>
+
+    <color name="accent_primary">#2DD4BF</color>
+    <color name="accent_primary_dark">#14B8A6</color>
+    <color name="accent_primary_container">#113837</color>
+    <color name="on_accent_primary">#04211E</color>
+    <color name="on_accent_container">#5EEAD4</color>
+
+    <color name="accent_secondary">#FB7185</color>
+    <color name="accent_secondary_container">#3E1A24</color>
+
+    <color name="accent_amber">#FBBF24</color>
+    <color name="accent_amber_container">#3A2A0E</color>
+
+    <color name="accent_blue">#60A5FA</color>
+    <color name="accent_blue_container">#172B49</color>
+
+    <color name="status_success">#34D399</color>
+    <color name="status_success_container">#0F3329</color>
+    <color name="status_error">#F87171</color>
+    <color name="status_error_container">#3D181A</color>
+
+    <color name="nav_bar_bg">#111722</color>
+    <color name="nav_indicator">#113837</color>
+
+    <!-- Platform colors -->
+    <color name="platform_youtube">#FF4D6A</color>
+    <color name="platform_instagram">#F472B6</color>
+    <color name="platform_facebook">#60A5FA</color>
+    <color name="platform_x">#E2E8F0</color>
+    <color name="platform_tiktok">#2DD4BF</color>
+    <color name="platform_other">#2DD4BF</color>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <!-- Soft outer glow cloud -->
+    <path android:fillColor="#55B8DCFF"
+        android:pathData="M36,6c6,0 10,4 14,5s9,1 12,5 2,9 4,13 5,9 3,14 -6,8 -9,12 -6,9 -11,10 -10,-2 -13,-2 -8,3 -13,2 -8,-6 -11,-10 -7,-7 -9,-12 1,-10 3,-14 1,-9 4,-13 8,-4 12,-5 8,-5 14,-5z" />
+    <!-- Mid puffy cloud -->
+    <path android:fillColor="#AAEEF8FF"
+        android:pathData="M36,12c4.8,0 8.2,3.2 11.4,4s7.2,0.8 9.6,4 1.6,7.2 3.2,10.4 4,7.2 2.4,11.2 -4.8,6.4 -7.2,9.6 -4.8,7.2 -8.8,8 -8,-1.6 -10.4,-1.6 -6.4,2.4 -10.4,1.6 -6.4,-4.8 -8.8,-8 -5.6,-5.6 -7.2,-9.6 0.8,-8 2.4,-11.2 0.8,-7.2 3.2,-10.4 6.4,-3.2 9.6,-4 6.4,-4 11.2,-4z" />
+    <!-- Inner glossy white orb -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,19a17,17 0 1,0 0,34a17,17 0 1,0 0,-34z" />
+    <!-- Cute minimal eyes matching the reference mascot -->
+    <path android:fillColor="#0B1220"
+        android:pathData="M31.5,33.2a2.2,3.1 0 1,0 0,6.2a2.2,3.1 0 1,0 0,-6.2z" />
+    <path android:fillColor="#0B1220"
+        android:pathData="M40.5,33.2a2.2,3.1 0 1,0 0,6.2a2.2,3.1 0 1,0 0,-6.2z" />
+    <!-- Tiny eye sparkle -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M32.3,34.4a0.8,0.8 0 1,0 0,1.6a0.8,0.8 0 1,0 0,-1.6z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M41.3,34.4a0.8,0.8 0 1,0 0,1.6a0.8,0.8 0 1,0 0,-1.6z" />
+</vector>
